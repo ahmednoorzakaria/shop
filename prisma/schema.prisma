@@ -1,0 +1,430 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  SALESPERSON
+  STOREKEEPER
+}
+
+enum StockDestination {
+  SHOP
+  CUSTOMER_ORDER
+  DAMAGE_LOSS
+}
+
+enum PaymentMethod {
+  CASH
+  MPESA
+  EQUITY_BANK
+}
+
+enum PaymentStatus {
+  NOT_PAID
+  PAID_HALF
+  PAID
+  REFUNDED
+}
+
+enum OrderFulfillmentStatus {
+  NOT_TAKEN
+  TAKEN
+}
+
+enum InventoryTransactionType {
+  GOODS_IN
+  GOODS_OUT
+  SHOP_TRANSFER
+  SHOP_RETURN
+  SALE
+  ADJUSTMENT
+}
+
+enum WhatsAppMessageStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+}
+
+enum NotificationType {
+  LOW_STOCK
+  NEW_SALE
+  WHATSAPP_FAILURE
+  PENDING_PAYMENT
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  name          String
+  password      String
+  role          UserRole  @default(SALESPERSON)
+  phone         String?
+  avatar        String?
+  isActive      Boolean   @default(true)
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  createdById   String?
+  updatedById   String?
+
+  createdBy User? @relation("UserCreatedBy", fields: [createdById], references: [id])
+  updatedBy User? @relation("UserUpdatedBy", fields: [updatedById], references: [id])
+  usersCreated User[] @relation("UserCreatedBy")
+  usersUpdated User[] @relation("UserUpdatedBy")
+
+  accounts              Account[]
+  sessions              Session[]
+  activityLogs          ActivityLog[]
+  inventoryTransactions InventoryTransaction[]
+  orders                Order[]
+  notifications         Notification[]
+  whatsAppMessages      WhatsAppMessage[]
+
+  @@index([role])
+  @@index([email])
+  @@index([deletedAt])
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Supplier {
+  id          String    @id @default(uuid())
+  name        String
+  phone       String?
+  email       String?
+  address     String?
+  notes       String?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdById String?
+  updatedById String?
+
+  products Product[]
+
+  @@index([name])
+  @@index([deletedAt])
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  description String?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdById String?
+  updatedById String?
+
+  products Product[]
+
+  @@index([deletedAt])
+}
+
+model Product {
+  id          String    @id @default(uuid())
+  name        String
+  designCode  String    @unique
+  description String?
+  categoryId  String?
+  supplierId  String?
+  imageData   Bytes?
+  imageMimeType String?
+  barcode     String?   @unique
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdById String?
+  updatedById String?
+
+  category  Category?        @relation(fields: [categoryId], references: [id])
+  supplier  Supplier?        @relation(fields: [supplierId], references: [id])
+  variants  ProductVariant[]
+
+  @@index([designCode])
+  @@index([name])
+  @@index([deletedAt])
+}
+
+model ProductVariant {
+  id            String    @id @default(uuid())
+  productId     String
+  sku           String    @unique
+  color         String
+  size          String
+  buyingPrice   Decimal   @db.Decimal(12, 2)
+  sellingPrice  Decimal   @db.Decimal(12, 2)
+  storeQuantity Int       @default(0)
+  shopQuantity  Int       @default(0)
+  lowStockThreshold Int   @default(5)
+  imageData     Bytes?
+  imageMimeType String?
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  createdById   String?
+  updatedById   String?
+
+  product               Product                @relation(fields: [productId], references: [id])
+  inventoryTransactions InventoryTransaction[]
+  orderItems            OrderItem[]
+
+  @@index([productId])
+  @@index([sku])
+  @@index([storeQuantity])
+  @@index([shopQuantity])
+  @@index([deletedAt])
+}
+
+model InventoryTransaction {
+  id              String                   @id @default(uuid())
+  variantId       String
+  type            InventoryTransactionType
+  quantity        Int
+  quantityBefore  Int
+  quantityAfter   Int
+  buyingPrice     Decimal?                 @db.Decimal(12, 2)
+  destination     StockDestination?
+  notes           String?
+  userId          String
+  deletedAt       DateTime?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+  createdById     String?
+  updatedById     String?
+
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+  user    User           @relation(fields: [userId], references: [id])
+
+  @@index([variantId])
+  @@index([type])
+  @@index([userId])
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+model Customer {
+  id          String    @id @default(uuid())
+  name        String
+  phone       String    @unique
+  email       String?
+  notes       String?
+  totalSpent  Decimal   @default(0) @db.Decimal(12, 2)
+  orderCount  Int       @default(0)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdById String?
+  updatedById String?
+
+  orders           Order[]
+  whatsAppMessages WhatsAppMessage[]
+
+  @@index([name])
+  @@index([phone])
+  @@index([totalSpent])
+  @@index([deletedAt])
+}
+
+model Order {
+  id              String        @id @default(uuid())
+  receiptNumber   String        @unique
+  customerId      String?
+  customerName    String
+  customerPhone   String
+  subtotal        Decimal       @db.Decimal(12, 2)
+  discount        Decimal       @default(0) @db.Decimal(12, 2)
+  total           Decimal       @db.Decimal(12, 2)
+  paymentMethod       PaymentMethod
+  paymentStatus       PaymentStatus           @default(PAID)
+  fulfillmentStatus   OrderFulfillmentStatus  @default(NOT_TAKEN)
+  amountPaid          Decimal                 @default(0) @db.Decimal(12, 2)
+  notes               String?
+  salespersonId   String
+  deletedAt       DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  createdById     String?
+  updatedById     String?
+
+  customer    Customer?   @relation(fields: [customerId], references: [id])
+  salesperson User        @relation(fields: [salespersonId], references: [id])
+  items       OrderItem[]
+  payments    Payment[]
+
+  @@index([receiptNumber])
+  @@index([customerId])
+  @@index([salespersonId])
+  @@index([paymentMethod])
+  @@index([paymentStatus])
+  @@index([fulfillmentStatus])
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+model OrderItem {
+  id          String    @id @default(uuid())
+  orderId     String
+  variantId   String
+  productName String
+  designCode  String
+  color       String
+  size        String
+  quantity    Int
+  unitPrice   Decimal   @db.Decimal(12, 2)
+  total       Decimal   @db.Decimal(12, 2)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdById String?
+  updatedById String?
+
+  order   Order          @relation(fields: [orderId], references: [id])
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([orderId])
+  @@index([variantId])
+  @@index([deletedAt])
+}
+
+model Payment {
+  id          String        @id @default(uuid())
+  orderId     String
+  amount      Decimal       @db.Decimal(12, 2)
+  method      PaymentMethod
+  status      PaymentStatus @default(PAID)
+  reference   String?
+  deletedAt   DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  createdById String?
+  updatedById String?
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model ActivityLog {
+  id          String   @id @default(uuid())
+  userId      String
+  action      String
+  entity      String
+  entityId    String?
+  details     Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entity])
+  @@index([createdAt])
+}
+
+model WhatsAppMessage {
+  id          String                @id @default(uuid())
+  customerId  String?
+  phone       String
+  message     String                @db.Text
+  mediaUrl    String?
+  mediaType   String?
+  status      WhatsAppMessageStatus @default(PENDING)
+  error       String?
+  userId      String
+  orderId     String?
+  deletedAt   DateTime?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  createdById String?
+  updatedById String?
+
+  customer Customer? @relation(fields: [customerId], references: [id])
+  user     User      @relation(fields: [userId], references: [id])
+
+  @@index([customerId])
+  @@index([phone])
+  @@index([status])
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+model WhatsAppSession {
+  id        String   @id @default(uuid())
+  sessionId String   @unique @default("default")
+  isReady   Boolean  @default(false)
+  qrCode    String?  @db.Text
+  lastSeen  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  userId      String
+  type        NotificationType
+  title       String
+  message     String
+  isRead      Boolean          @default(false)
+  link        String?
+  metadata    Json?
+  createdAt   DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+model AppSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
